@@ -77,6 +77,11 @@ INKBIRD_HEADERS = {
 }
 
 
+REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=20)
+# ValueError: the answer is not JSON or cannot be decrypted
+REQUEST_ERRORS = (aiohttp.ClientError, TimeoutError, ValueError)
+
+
 class TuyaCloudError(Exception):
     """Cloud authentication / API error."""
 
@@ -191,7 +196,18 @@ class TuyaCloud:
     ) -> Any:
         if require_session and not self._sid:
             raise TuyaCloudError("Not logged in")
+        try:
+            return await self._request(action, version, post_body, extra_signed)
+        except REQUEST_ERRORS as err:
+            raise TuyaCloudError(f"No usable answer from the Tuya cloud: {err!r}") from err
 
+    async def _request(
+        self,
+        action: str,
+        version: str,
+        post_body: dict[str, Any] | None,
+        extra_signed: dict[str, str] | None,
+    ) -> Any:
         request_id = str(uuid.uuid4())
         encrypted = ""
         if post_body is not None:
@@ -237,7 +253,9 @@ class TuyaCloud:
             "User-Agent":   APP_USER_AGENT,
             "Content-Type": "application/x-www-form-urlencoded",
         }
-        async with self._session.post(self._url, data=params, headers=headers) as resp:
+        async with self._session.post(
+            self._url, data=params, headers=headers, timeout=REQUEST_TIMEOUT,
+        ) as resp:
             text = await resp.text()
             if resp.status != 200 or "SING_VALIDATE_FALED" in text:
                 raise TuyaCloudError(f"HTTP {resp.status}: {text[:300]}")
@@ -293,14 +311,9 @@ class TuyaCloud:
         self._sid = result.get("sid")
         self._ecode = result.get("ecode")
         if not self._sid:
-            raise TuyaCloudError(f"Login returned no sid: {result}")
-        # Log the user object + domain so we can see actual region URLs
-        _LOGGER.info(
-            "Logged in: uid=%s regionCode=%s",
-            result.get("uid"),
-            (result.get("domain") or {}).get("regionCode"),
-        )
-        _LOGGER.debug("Full login response: %s", json.dumps(result)[:2000])
+            raise TuyaCloudError("Login returned no sid")
+        # Never log the response: it holds the session
+        _LOGGER.info("Logged in, region %s", (result.get("domain") or {}).get("regionCode"))
 
     # ------------- device discovery -------------
 
@@ -319,7 +332,6 @@ class TuyaCloud:
         """
         locs = await self._call("tuya.m.location.list", "2.1", require_session=True)
         _LOGGER.info("Tuya locations: %d", len(locs or []))
-        _LOGGER.debug("Full location.list response: %s", json.dumps(locs)[:2000])
         # Also try alternative location-listing endpoints in case the user's
         # home isn't returned by the v2.1 endpoint.
         for alt_action, alt_ver in [
@@ -332,7 +344,6 @@ class TuyaCloud:
             try:
                 alt = await self._call(alt_action, alt_ver, require_session=True)
                 if alt:
-                    _LOGGER.debug("Alt %s v%s: %s", alt_action, alt_ver, json.dumps(alt)[:2000])
                     # Merge any new locations
                     existing_ids = {(l.get("groupId") or l.get("gid") or l.get("id")) for l in (locs or [])}
                     for entry in (alt if isinstance(alt, list) else [alt]):
@@ -381,9 +392,6 @@ class TuyaCloud:
                 except TuyaCloudError as err:
                     _LOGGER.info("  %s v%s -> %s", action, ver, err)
                     continue
-                # Log the raw response shape at debug for diagnosis
-                preview = json.dumps(devs)[:500] if devs is not None else "None"
-                _LOGGER.debug("  %s v%s raw: %s", action, ver, preview)
                 records = list(_iter_device_records(devs))
                 _LOGGER.info("  %s v%s -> %d records", action, ver, len(records))
                 for d in records:
@@ -467,12 +475,16 @@ async def inkbird_login(
         "thirdUid":         third_uid,
         "originalThirdUid": third_uid,
     }
-    async with session.post(
-        f"{INKBIRD_BASE}/smartAgent/user/login",
-        json=body,
-        headers=INKBIRD_HEADERS,
-    ) as resp:
-        envelope = await resp.json(content_type=None)
+    try:
+        async with session.post(
+            f"{INKBIRD_BASE}/smartAgent/user/login",
+            json=body,
+            headers=INKBIRD_HEADERS,
+            timeout=REQUEST_TIMEOUT,
+        ) as resp:
+            envelope = await resp.json(content_type=None)
+    except REQUEST_ERRORS as err:
+        raise TuyaCloudError(f"No usable answer from the INKBIRD cloud: {err!r}") from err
 
     if envelope.get("code") != 200:
         raise TuyaCloudError(

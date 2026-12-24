@@ -48,6 +48,9 @@ from .tuya_cloud import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# How long to keep showing a reading when no new one arrives
+MAX_READING_AGE = 10 * 60  # seconds
+
 
 # ------------------------------------------------------------------
 # LAN path (direct TCP to the gateway, tinytuya v3.4 protocol)
@@ -176,6 +179,8 @@ class InkbirdWifiCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._session: aiohttp.ClientSession | None = None
         # Sticky preference — set to "lan" or "cloud" once one works
         self._preferred: str | None = None
+        # Last reading of each sensor, and when it arrived
+        self._last_readings: dict[str, tuple[float, SensorReading]] = {}
         # Shared DeviceInfo for every entity created against this coordinator.
         self.device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
@@ -281,28 +286,37 @@ class InkbirdWifiCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     )
                 except TuyaCloudError as err:
                     _LOGGER.debug("Cloud dp.publish trigger failed: %s", err)
-            r = await cloud._call(  # noqa: SLF001
-                "tuya.m.device.get", "1.0", {"devId": self._device_id},
-            )
+            dps, online = await self._get_cloud_device(cloud)
         except TuyaCloudError as err:
             self._cloud = None
             _LOGGER.debug("Cloud poll failed: %s", err)
             return None
 
-        dps = dict(r.get("dps") or {})
+        if online is False:
+            _LOGGER.debug("The gateway is offline, so the cloud only has old readings")
+            return None
         raw = dps.get(self._spec.current_data_dp, "")
         readings = self._spec.decoder(str(raw)) if raw else []
-        return CoordinatorData(readings=readings, dps=dps)
+        return CoordinatorData(readings=readings, dps=dps, cloud_online=online)
+
+    async def _get_cloud_device(self, cloud: TuyaCloud) -> tuple[dict[str, Any], bool | None]:
+        """The gateway's DPs as the cloud last saw them, and whether it is online."""
+        r = await cloud._call(  # noqa: SLF001
+            "tuya.m.device.get", "1.0", {"devId": self._device_id},
+        ) or {}
+        wifi = (r.get("moduleMap") or {}).get("wifi") or {}
+        return dict(r.get("dps") or {}), wifi.get("isOnline")
 
     # --- Main loop ---
     async def _async_update_data(self) -> CoordinatorData:
         order = ("lan", "cloud") if self._preferred != "cloud" else ("cloud", "lan")
+        latest: CoordinatorData | None = None
         for path in order:
-            if path == "lan":
-                result = await self._try_lan()
-            else:
-                result = await self._try_cloud()
+            result = await (self._try_lan() if path == "lan" else self._try_cloud())
             if not result:
+                continue
+            latest = result
+            if not result.readings:
                 continue
             if self._preferred != path:
                 _LOGGER.info("Sensor data now coming via %s", path)
@@ -313,34 +327,32 @@ class InkbirdWifiCoordinator(DataUpdateCoordinator[CoordinatorData]):
             # changes them. Always pull the full DP snapshot from cloud
             # alongside, so the diagnostic + control entities reflect reality.
             if path == "lan" and self._has_cloud_creds():
-                merged_dps = await self._fetch_cloud_dps()
-                if merged_dps:
-                    result = CoordinatorData(
-                        readings=result.readings,
-                        dps={**result.dps, **merged_dps},
-                    )
-            return result
+                latest = await self._add_cloud_dps(result)
+            break
 
-        if self.data:
-            _LOGGER.debug("No fresh data from LAN or cloud; retaining last refresh")
-            return self.data
+        now = time.monotonic()
+        for reading in latest.readings if latest else []:
+            self._last_readings[reading.name] = (now, reading)
+        readings = [reading for received, reading in self._last_readings.values()
+                    if now - received < MAX_READING_AGE]
+        if latest:
+            return CoordinatorData(readings, latest.dps, latest.cloud_online)
+        if readings and self.data:
+            _LOGGER.debug("No fresh data from LAN or cloud; keeping the last readings")
+            return CoordinatorData(readings, self.data.dps, self.data.cloud_online)
         raise UpdateFailed(
             f"Couldn't reach device {self._device_id} via LAN or cloud "
             f"(lan_creds={self._has_lan_creds()}, cloud_creds={self._has_cloud_creds()})"
         )
 
-    async def _fetch_cloud_dps(self) -> dict[str, Any] | None:
-        """Side-channel cloud poll just to refresh the full DP map. No scan trigger."""
+    async def _add_cloud_dps(self, result: CoordinatorData) -> CoordinatorData:
         try:
-            cloud = await self._ensure_logged_in()
-            r = await cloud._call(  # noqa: SLF001
-                "tuya.m.device.get", "1.0", {"devId": self._device_id},
-            )
-            return dict(r.get("dps") or {})
+            dps, online = await self._get_cloud_device(await self._ensure_logged_in())
         except TuyaCloudError as err:
             _LOGGER.debug("Side-channel cloud DPs fetch failed: %s", err)
             self._cloud = None
-            return None
+            return result
+        return CoordinatorData(result.readings, {**result.dps, **dps}, online)
 
     # ------------------------------------------------------------------
     # Writes — used by button / select / switch / number platforms.

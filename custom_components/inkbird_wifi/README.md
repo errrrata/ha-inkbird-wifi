@@ -87,9 +87,9 @@ New sub-sensors paired in the INKBIRD app appear in HA after the next successful
 ## Polling behaviour
 
 - **Interval**: every 120 seconds.
-- **LAN path**: connects via tinytuya v3.4, sends DP 129 (scan trigger), waits up to 45 s for DP 102 (the aggregated 51-byte-per-sensor blob). Trigger is retried every 12 s within that window. On connection failure, broadcast-scans for the device's current LAN IP; if a new IP shows up, the config entry is updated automatically (handles DHCP renewals).
+- **LAN path**: connects via tinytuya v3.4, sends DP 129 (scan trigger), waits up to 25 s for DP 102 (the aggregated 51-byte-per-sensor blob). Trigger is retried every 12 s within that window. On connection failure, broadcast-scans for the device's current LAN IP; if a new IP shows up, the config entry is updated automatically (handles DHCP renewals).
 - **Cloud path**: calls `tuya.m.device.dp.publish` to ask the gateway for a fresh scan (best-effort, ignored on failure), then `tuya.m.device.get` to read the cached DP 102 from Tuya cloud.
-- **Stale data**: if a poll returns no records, the previous readings are retained so entities don't flip to `unknown`.
+- **Stale data**: if a poll returns no reading for a sensor, its last one is kept for up to 10 minutes. After that the sensor becomes `unknown`, or `unavailable` if the gateway cannot be reached at all. Readings that the cloud holds for a gateway that is offline are ignored.
 
 ## Protocol notes
 
@@ -102,7 +102,7 @@ New sub-sensors paired in the INKBIRD app appear in HA after the next successful
 - **DP 129**: write `True` to trigger a BLE sub-sensor scan.
 - `nowait=True` is used for the LAN scan trigger so the receive loop can read DP 102 from the socket buffer.
 
-For the gory details of how the cloud login + crypto were reverse-engineered from the INKBIRD app, see `/home/bad/docker/all/build/inkbird/findings.md`.
+For the gory details of how the cloud login + crypto were reverse-engineered from the INKBIRD app, see the comments in `tuya_cloud.py`.
 
 ## Security & privacy
 
@@ -143,4 +143,4 @@ logger:
     custom_components.inkbird_wifi: debug
 ```
 
-The coordinator emits one INFO line per refresh indicating which path was used (`Sensor data now coming via lan` / `via cloud`). DEBUG logs include the full Tuya request bodies and decrypted responses.
+The coordinator logs one INFO line when the path changes (`Sensor data now coming via lan` / `via cloud`). DEBUG adds why a path failed. Logins and cloud responses are never logged.

@@ -43,6 +43,7 @@ class CoordinatorData:
 
     readings: list[SensorReading]
     dps: dict[str, Any] = field(default_factory=dict)
+    cloud_online: bool | None = None  # whether the cloud can reach the gateway
 
     def __bool__(self) -> bool:
         return bool(self.readings) or bool(self.dps)
@@ -81,7 +82,7 @@ class ProductSpec:
 #   bytes 9..10  : temperature, little-endian int16, /10 -> °C (0x7FFF = no probe)
 #   bytes 11..12 : humidity,   little-endian uint16, /10 -> %  (0 or 0xFFFF = no humidity)
 #   byte 29      : sub-sensor battery percentage (0..100, confirmed 2026-05-12)
-#   bytes 36..50 : sensor name, null-terminated ASCII (e.g. "P03R_IN", "P03R_OUT")
+#   bytes 36..50 : sensor name, null-terminated text (e.g. "P03R_IN", "P03R_OUT")
 _IM03W_RECORD_SIZE = 51
 _IM03W_TEMP_OFFSET = 9
 _IM03W_HUMI_OFFSET = 11
@@ -112,7 +113,12 @@ def _decode_im03w(raw_b64: str) -> list[SensorReading]:
         humi = round(humi_raw / 10.0, 1) if humi_raw not in (0, 0xFFFF) else None
 
         name_bytes = chunk[_IM03W_NAME_OFFSET:]
-        name = name_bytes.split(b"\x00")[0].decode("ascii", errors="replace").strip()
+        try:
+            name = name_bytes.split(b"\x00")[0].decode().strip()
+        except UnicodeDecodeError:
+            continue  # A damaged record: its name would become a new sensor
+        if not name.isprintable():
+            continue
         if not name:
             name = f"sensor_{i + 1}"
 

@@ -200,4 +200,5 @@ class RawDpsDiagnostic(CoordinatorEntity[InkbirdWifiCoordinator], SensorEntity):
         if not data:
             return {}
         # Hide DP 102 — it's the big sensor blob, not useful as an attribute.
-        return {f"dp_{k}": v for k, v in sorted(data.dps.items()) if k != "102"}
+        return {"cloud_online": data.cloud_online,
+                **{f"dp_{k}": v for k, v in sorted(data.dps.items()) if k != "102"}}

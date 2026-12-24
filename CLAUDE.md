@@ -39,7 +39,7 @@ docker restart homeassistant           # (or use HA's Reload integration if only
 docker logs --since 2m homeassistant | grep -i inkbird_wifi
 ```
 
-The integration is wired to load with `custom_components.inkbird_wifi: debug` in the HA logger config, so coordinator + cloud round-trips are visible in the journal.
+Tests run in Home Assistant's own image: `tests/run.sh [image]`. For more detail in the log, set `custom_components.inkbird_wifi: debug` in the HA logger config.
 
 ## Standalone reference: `tuya_sign.py`
 
@@ -67,6 +67,6 @@ Bump `manifest.json` `version` for every release. HACS uses semver tags on the r
 
 ## Things to be careful about
 
-- **Don't print/log raw idTokens or `sub` values at INFO/WARNING level.** Debug-level is fine.
+- **Never log idTokens, `sub` values, login responses or device lists**, at any level: they hold the session and the local key.
 - **Don't bake real device IDs / local keys into the test scripts.** Use values from the bad@nod.cc test account or document them as "captured from emulator" only.
 - **Coordinator path stickiness:** once "cloud" or "lan" succeeds, the other path is only tried when the sticky one fails. If you're testing a code change to one path, you may need to restart HA to clear the preference.
