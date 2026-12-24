@@ -304,8 +304,7 @@ class InkbirdWifiCoordinator(DataUpdateCoordinator[CoordinatorData]):
         r = await cloud._call(  # noqa: SLF001
             "tuya.m.device.get", "1.0", {"devId": self._device_id},
         ) or {}
-        wifi = (r.get("moduleMap") or {}).get("wifi") or {}
-        return dict(r.get("dps") or {}), wifi.get("isOnline")
+        return dict(r.get("dps") or {}), r.get("isOnline")
 
     # --- Main loop ---
     async def _async_update_data(self) -> CoordinatorData:

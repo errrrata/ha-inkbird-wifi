@@ -115,7 +115,7 @@ class IntegrationTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_cloud_takes_over(self) -> None:
         self.lan = None
-        self.cloud = {"dps": {"102": blob(Indoor=23.0, Pool=13.0)}, "moduleMap": {"wifi": {"isOnline": True}}}
+        self.cloud = {"dps": {"102": blob(Indoor=23.0, Pool=13.0)}, "isOnline": True}
         self.assertEqual(await self.poll(), ("23.0", "13.0"))
 
     async def test_old_readings_expire(self) -> None:
@@ -128,7 +128,7 @@ class IntegrationTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_offline_gateway_gives_no_new_readings(self) -> None:
         self.lan = None
-        self.cloud = {"dps": {"102": blob(Indoor=99.0, Pool=99.0)}, "moduleMap": {"wifi": {"isOnline": False}}}
+        self.cloud = {"dps": {"102": blob(Indoor=99.0, Pool=99.0)}, "isOnline": False}
         self.assertEqual(await self.poll(), ("21.0", "12.0"))
         with patch.object(module, "MAX_READING_AGE", 0):
             self.assertEqual(await self.poll(), ("unavailable", "unavailable"))
@@ -136,7 +136,7 @@ class IntegrationTest(unittest.IsolatedAsyncioTestCase):
     async def test_missing_readings_are_kept(self) -> None:
         self.lan = blob(Indoor=22.0)
         self.assertEqual(await self.poll(), ("22.0", "12.0"))
-        self.lan, self.cloud = None, {"dps": {"9": "c"}, "moduleMap": {"wifi": {"isOnline": True}}}
+        self.lan, self.cloud = None, {"dps": {"9": "c"}, "isOnline": True}
         self.assertEqual(await self.poll(), ("22.0", "12.0"))
         self.assertEqual(self.hass.states.get("select.gateway_temperature_unit").state, "Celsius")
 
