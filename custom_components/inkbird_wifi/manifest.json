@@ -9,10 +9,10 @@
   ],
   "config_flow": true,
   "dependencies": [],
-  "documentation": "https://github.com/errrrata/hacs-inkbird-wifi",
+  "documentation": "https://github.com/errrrata/ha-inkbird-wifi",
   "integration_type": "hub",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/errrrata/hacs-inkbird-wifi/issues",
+  "issue_tracker": "https://github.com/errrrata/ha-inkbird-wifi/issues",
   "requirements": [
     "tinytuya>=1.13.0",
     "pycryptodome>=3.0"

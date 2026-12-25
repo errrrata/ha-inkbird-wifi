@@ -19,7 +19,7 @@ Needs Home Assistant 2026.3 or newer.
 ### Marketplace (HACS before Home Assistant 2026.11)
 
 1. Go to **Settings → Marketplace**, open the menu and choose **Custom repositories**.
-2. Add `https://github.com/errrrata/hacs-inkbird-wifi`, type **Integration**.
+2. Add `https://github.com/errrrata/ha-inkbird-wifi`, type **Integration**.
 3. Install **Inkbird Wifi**, and restart Home Assistant if it asks for it.
 
 ### Manual
