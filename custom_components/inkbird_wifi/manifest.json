@@ -1,6 +1,9 @@
 {
   "domain": "inkbird_wifi",
   "name": "Inkbird Wifi",
+  "categories": [
+    "sensors"
+  ],
   "codeowners": [
     "@errrrata"
   ],
