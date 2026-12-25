@@ -1,6 +1,7 @@
 """Runs the integration in Home Assistant with a stand-in gateway and cloud. See run.sh."""
 import asyncio
 import base64
+import json
 import struct
 import sys
 import tempfile
@@ -146,6 +147,15 @@ class IntegrationTest(unittest.IsolatedAsyncioTestCase):
             await self.poll()
         self.assertIn("Logged in", "".join(logs.output))
         self.assertNotIn("SECRET", "".join(logs.output))
+
+    async def test_google_form_gets_every_link(self) -> None:
+        flow = await self.hass.config_entries.flow.async_init(
+            "inkbird_wifi", context={"source": config_entries.SOURCE_USER})
+        flow = await self.hass.config_entries.flow.async_configure(flow["flow_id"], {"next_step_id": "google"})
+        self.assertEqual(flow["step_id"], "google")
+        strings = json.loads((REPO / "custom_components/inkbird_wifi/strings.json").read_text())
+        text = strings["config"]["step"]["google"]["description"]
+        self.assertIn("https://developers.google.com/oauthplayground", text.format(**flow["description_placeholders"]))
 
 
 if __name__ == "__main__":

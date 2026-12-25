@@ -1,18 +1,21 @@
 {
   "domain": "inkbird_wifi",
   "name": "Inkbird Wifi",
-  "version": "1.3.1",
-  "integration_type": "hub",
+  "categories": [
+    "sensors"
+  ],
+  "codeowners": [
+    "@errrrata"
+  ],
   "config_flow": true,
+  "dependencies": [],
   "documentation": "https://github.com/errrrata/hacs-inkbird-wifi",
+  "integration_type": "hub",
+  "iot_class": "local_polling",
   "issue_tracker": "https://github.com/errrrata/hacs-inkbird-wifi/issues",
   "requirements": [
     "tinytuya>=1.13.0",
     "pycryptodome>=3.0"
   ],
-  "dependencies": [],
-  "codeowners": [
-    "@errrrata"
-  ],
-  "iot_class": "local_polling"
+  "version": "1.3.2"
 }

@@ -57,7 +57,7 @@ See `findings.md` for the comprehensive version. Quick reference:
 
 - **Sign:** `HMAC-SHA256(SIGN_KEY, sorted_joined_params)`
 - **postData:** AES-128-GCM, base64(nonce(12) || ct || tag(16)), AAD=null. Key = `HMAC-SHA256(rid, SIGN_KEY).hex()[:16]` ASCII bytes (when `ecode=None`).
-- **Login bridge:** INKBIRD `/smartAgent/user/login` with `thirdUid=google_sub` (no idToken validation — see Security & privacy in README) → derive Tuya uid `"1_"+sub` → `smartlife.m.user.username.token.get` v2.0 → RSA-encrypt `md5(TUYA_OEM_PASSWORD).hex()` → `smartlife.m.user.uid.password.login.reg` v1.0.
+- **Login bridge:** INKBIRD `/smartAgent/user/login` with `thirdUid=google_sub` → derive Tuya uid `"1_"+sub` → `smartlife.m.user.username.token.get` v2.0 → RSA-encrypt `md5(TUYA_OEM_PASSWORD).hex()` → `smartlife.m.user.uid.password.login.reg` v1.0.
 - **Device list:** `tuya.m.my.group.device.list` v1.0 with `gid` as unsigned query param.
 - **Cloud DP read:** `tuya.m.device.get` v1.0 with `{devId}` — returns the same DP 102 blob as LAN.
 
@@ -68,5 +68,5 @@ Bump `manifest.json` `version` for every release. HACS uses semver tags on the r
 ## Things to be careful about
 
 - **Never log idTokens, `sub` values, login responses or device lists**, at any level: they hold the session and the local key.
-- **Don't bake real device IDs / local keys into the test scripts.** Use values from the bad@nod.cc test account or document them as "captured from emulator" only.
+- **Don't bake real device IDs / local keys into the test scripts.** Use made-up values.
 - **Coordinator path stickiness:** once "cloud" or "lan" succeeds, the other path is only tried when the sticky one fails. If you're testing a code change to one path, you may need to restart HA to clear the preference.
