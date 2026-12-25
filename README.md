@@ -4,6 +4,8 @@ One-click cloud-account setup for the **Inkbird IM-03-W WiFi gateway** and its p
 
 At runtime the integration prefers a **direct LAN** TCP connection (fast, no internet needed) and seamlessly falls back to **Tuya cloud polling** when the device isn't reachable on the broadcast domain (different VLAN, firewalled UDP, etc.). Whichever path works first is sticky.
 
+> Unofficial, and depends on the INKBIRD and Tuya clouds for signing in: it can stop working if they change their service. Tested with one IM-03-W gateway and IBS-P03R sensors.
+
 ## Requirements
 
 - INKBIRD IM-03-W WiFi gateway, already paired through the INKBIRD app.
@@ -12,12 +14,13 @@ At runtime the integration prefers a **direct LAN** TCP connection (fast, no int
 
 ## Installation
 
-### HACS (recommended)
+Needs Home Assistant 2026.3 or newer.
 
-1. Open HACS → ⋮ → **Custom repositories**.
-2. Add `https://github.com/errrrata/hacs-inkbird-wifi`, category **Integration**, click **ADD**.
-3. Search for **Inkbird Wifi** in HACS and click **Download**.
-4. Restart Home Assistant.
+### Marketplace (HACS before Home Assistant 2026.11)
+
+1. Go to **Settings → Marketplace**, open the menu and choose **Custom repositories**.
+2. Add `https://github.com/errrrata/hacs-inkbird-wifi`, type **Integration**.
+3. Install **Inkbird Wifi**, and restart Home Assistant if it asks for it.
 
 ### Manual
 
@@ -113,27 +116,19 @@ For email/password accounts:
 - Tuya cloud (`a1.<region>.tuyaus.com`): every signed API call uses your session token + the rebuilt `getEncryptoKey` AES-128-GCM, identical to what the INKBIRD app does.
 
 For Google accounts:
-- INKBIRD backend gets `{username:email, password:"", thirdUid:<sub>, originalThirdUid:<sub>, registerType:2}`. **Your idToken is never transmitted by this integration.** The config flow decodes it locally with `_extract_google_sub()` and only the resulting `sub` (the 21-digit numeric Google account ID) is sent.
+- INKBIRD backend gets your email and your `sub`. **Your idToken is never transmitted by this integration.** The config flow decodes it locally with `_extract_google_sub()` and only the resulting `sub` (the 21-digit numeric Google account ID) is sent.
 - Tuya cloud gets `"1_<sub>"` as the username on the bridging UID-login call.
 
 What's stored in your HA config entry (`.storage/core.config_entries`): `device_id`, `local_key`, `host`, `email`, either `password` or `google_sub`, `region`, `country_code`. Everything is local to your HA instance.
 
-### Known vulnerability in INKBIRD's backend
+### Signing in with Google
 
-`POST https://api-inkbird.com/api/smartAgent/user/login` with `registerType=2` and a `thirdUid` accepts the login **without ever verifying the idToken**. The backend never calls Google's tokeninfo endpoint, never checks the JWT signature, never compares `aud` against the production OAuth client. **Anyone who knows a user's numeric Google `sub` can log into that user's INKBIRD account, and through the bridge into their Tuya cloud session.**
+INKBIRD's service identifies Google users by their numeric account ID (`sub`), so **treat that number like a password**:
+- Don't share it, or screenshots of the setup form that show it.
+- Don't paste an idToken into websites that send it to a server.
+- It is permanent: Google does not let you change it. If you would rather not use it, sign in with an INKBIRD email and password instead.
 
-This is an authentication-bypass bug in INKBIRD's backend, not in this integration. It exists whether you use this integration or not — any client that POSTs a victim's `sub` to `/smartAgent/user/login` gets a session. The Tuya cloud trusts the INKBIRD-issued bridge unconditionally, so Tuya-side device control follows.
-
-Treat your Google `sub` as a credential equivalent to a password until INKBIRD fixes the backend. Specifically:
-- **Don't paste it into JWT debuggers that POST to a server** (use jwt.io which is client-side, or our extractor).
-- **Don't share screenshots of the HA config flow form** showing the value.
-- **If your `sub` leaks, you cannot rotate it** — Google sub values are permanent per account. Your only remediation is removing the Google sign-in method from your INKBIRD account, which the INKBIRD app may or may not let you do.
-
-### Why this integration uses `sub` directly anyway
-
-Because INKBIRD's backend doesn't validate the idToken, sending the full JWT buys no additional security — the backend ignores everything except `thirdUid`. We chose to extract `sub` locally so it's the only piece of Google identity that travels over the wire, rather than transmitting the full idToken (which expires in ~1 hour anyway) on every login.
-
-The reverse-engineered crypto in `tuya_cloud.py` (HMAC-SHA256 sign, AES-128-GCM postData, RSA-encrypted OEM password) is exactly what the production INKBIRD Android app sends. We do not weaken Tuya's transport security — every cloud call is encrypted and signed the same way the official app does it.
+The integration takes the `sub` out of the idToken on your own system and sends only that, never the token.
 
 ## Debug logging
 
@@ -144,3 +139,7 @@ logger:
 ```
 
 The coordinator logs one INFO line when the path changes (`Sensor data now coming via lan` / `via cloud`). DEBUG adds why a path failed. Logins and cloud responses are never logged.
+
+## License and trademarks
+
+[MIT](LICENSE). This is an unofficial project, not affiliated with or endorsed by INKBIRD or Tuya. Product and company names belong to their owners and are used only to say what this works with. The protocol was worked out by studying how the app talks to its cloud. No code from the app is included.

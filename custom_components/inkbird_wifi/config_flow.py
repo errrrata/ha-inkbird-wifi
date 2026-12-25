@@ -33,6 +33,12 @@ STEP_CLOUD_SCHEMA = vol.Schema({
     vol.Required("region", default=DEFAULT_REGION): vol.In(REGION_OPTIONS),
 })
 
+GOOGLE_URLS = {
+    "playground_url": "https://developers.google.com/oauthplayground",
+    "scope_url": "https://www.googleapis.com/auth/userinfo.profile",
+    "userinfo_url": "https://www.googleapis.com/oauth2/v2/userinfo",
+}
+
 STEP_GOOGLE_SCHEMA = vol.Schema({
     vol.Required(CONF_USERNAME): str,
     vol.Required("google_sub"): str,
@@ -186,6 +192,7 @@ class InkbirdWifiConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="google",
             data_schema=STEP_GOOGLE_SCHEMA,
             errors=errors,
+            description_placeholders=GOOGLE_URLS,
         )
 
     async def async_step_pick_device(
